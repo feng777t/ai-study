@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 学习助手</title>
+  <style>
+    :root {
+      --bg: #f0f2f5;
+      --card: rgba(255,255,255,0.78);
+      --card-solid: #ffffff;
+      --border: rgba(0,0,0,0.06);
+      --text: #1f2937;
+      --text-secondary: #6b7280;
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --ai-bubble: #e0ecff;
+      --user-bubble: #1f2937;
+      --sidebar-width: 260px;
+      --blur: 14px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(135deg, #f0f2f5 0%, #e8ecf1 50%, #f0f4f8 100%);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+      line-height: 1.6;
+    }
+
+    /* ====== Global scrollbar ====== */
+    ::-webkit-scrollbar { width: 3px; height: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.10); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.18); }
+    /* Firefox */
+    * { scrollbar-width: thin; scrollbar-color: rgba(0,0,0,0.10) transparent; }
+
+    /* ====== Sidebar ====== */
+    .sidebar {
+      width: var(--sidebar-width);
+      background: var(--card);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      transition: width 0.3s ease, border 0.3s ease;
+      overflow: hidden;
+      flex-shrink: 0;
+      z-index: 10;
+    }
+    .sidebar.collapsed {
+      width: 0;
+      border-right: none;
+    }
+    .sidebar.collapsed .sidebar-content {
+      opacity: 0;
+      white-space: nowrap;
+    }
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .sidebar-header h2 {
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sidebar-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      transition: opacity 0.15s ease;
+      min-width: 244px;
+    }
+
+    .history-item {
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      margin-bottom: 4px;
+      transition: background 0.15s, transform 0.15s;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .history-item:hover { background: rgba(0,0,0,0.04); transform: translateX(2px); }
+    .history-item.active { background: rgba(79,70,229,0.08); color: var(--primary); font-weight: 500; }
+    .history-empty {
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 13px;
+      padding: 20px 0;
+    }
+
+    /* ====== Main area ====== */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    /* Topbar */
+    .topbar {
+      height: 52px;
+      background: var(--card);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .btn-icon {
+      width: 34px; height: 34px;
+      border: none; background: none;
+      cursor: pointer;
+      color: var(--text-secondary);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s, transform 0.15s;
+    }
+    .btn-icon:hover { background: rgba(0,0,0,0.05); }
+    .btn-icon:active { transform: scale(0.94); }
+    .topbar-title {
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    /* Workspace */
+    .workspace {
+      flex: 1;
+      display: flex;
+      gap: 16px;
+      padding: 16px;
+      min-height: 0;
+    }
+
+    /* Panel: Notes */
+    .panel-notes {
+      flex: 1;
+      background: var(--card);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .panel-notes-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-notes-body {
+      flex: 1;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+    .panel-notes-body textarea {
+      flex: 1;
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 14px;
+      font-family: inherit;
+      line-height: 1.6;
+      resize: none;
+      outline: none;
+      background: rgba(255,255,255,0.6);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .panel-notes-body textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(79,70,229,0.08);
+    }
+    .result-box {
+      flex: 1;
+      background: rgba(0,0,0,0.02);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      overflow-y: auto;
+      font-size: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Panel: Chat */
+    .panel-chat {
+      width: 400px;
+      background: var(--card);
+      backdrop-filter: blur(var(--blur));
+      -webkit-backdrop-filter: blur(var(--blur));
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .panel-chat-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Chat messages */
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Chat row */
+    .chat-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .chat-row.user {
+      flex-direction: row-reverse;
+    }
+
+    /* Avatar */
+    .chat-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .chat-avatar.ai {
+      background: #dbeafe;
+      color: #3b82f6;
+    }
+    .chat-avatar.user {
+      background: #e5e7eb;
+      color: #374151;
+    }
+
+    /* Bubble */
+    .chat-bubble {
+      max-width: 78%;
+      padding: 10px 14px;
+      border-radius: 14px;
+      font-size: 13px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .chat-row.ai .chat-bubble {
+      background: var(--ai-bubble);
+      color: #1e293b;
+      border-bottom-left-radius: 6px;
+    }
+    .chat-row.user .chat-bubble {
+      background: var(--user-bubble);
+      color: #fff;
+      border-bottom-right-radius: 6px;
+    }
+
+    /* System message */
+    .chat-system {
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 12px;
+      padding: 4px 8px;
+    }
+
+    /* Loading message */
+    .chat-row.loading .chat-bubble {
+      background: #e0ecff;
+      color: var(--text-secondary);
+      border-bottom-left-radius: 6px;
+    }
+
+    /* ====== Chat footer with floating input ====== */
+    .chat-footer {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .chat-input-wrapper textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 16px;
+      font-size: 13px;
+      font-family: inherit;
+      line-height: 1.6;
+      resize: none;
+      min-height: 44px;
+      max-height: 120px;
+      outline: none;
+      background: rgba(255,255,255,0.7);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+      transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+      overflow-y: auto;
+    }
+    .chat-input-wrapper textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 4px 16px rgba(79,70,229,0.12);
+      transform: translateY(-1px);
+    }
+    .chat-input-wrapper textarea::placeholder {
+      color: #9ca3af;
+    }
+
+    /* ====== Buttons with lift animation ====== */
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+    .btn {
+      padding: 9px 16px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      transform: translateY(0);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.10);
+    }
+    .btn:active:not(:disabled) {
+      transform: translateY(0);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-primary {
+      flex: 1;
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      box-shadow: 0 6px 16px rgba(79,70,229,0.25);
+    }
+    .btn-outline {
+      background: rgba(255,255,255,0.6);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: var(--primary);
+      border: 1px solid rgba(79,70,229,0.25);
+    }
+    .btn-outline:hover:not(:disabled) {
+      background: rgba(238,242,255,0.8);
+      border-color: var(--primary);
+      box-shadow: 0 4px 12px rgba(79,70,229,0.12);
+    }
+
+    /* ====== Lucide icon sizing ====== */
+    .btn .lucide,
+    .btn i[data-lucide] {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+    .panel-header-icon {
+      width: 18px;
+      height: 18px;
+      color: var(--text-secondary);
+    }
+
+    /* ====== Quiz question cards ====== */
+    .quiz-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .quiz-card:last-child { margin-bottom: 0; }
+    .quiz-q {
+      font-weight: 600;
+      font-size: 13px;
+      margin-bottom: 10px;
+      line-height: 1.6;
+    }
+    .quiz-options {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .quiz-opt {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: all 0.15s;
+      background: #fafbfc;
+    }
+    .quiz-opt:hover { background: #f0f4ff; border-color: rgba(79,70,229,0.25); }
+    .quiz-opt.selected { border-color: var(--primary); background: #eef2ff; }
+    .quiz-opt.correct { border-color: #16a34a; background: #f0fdf4; color: #15803d; }
+    .quiz-opt.wrong { border-color: #dc2626; background: #fef2f2; color: #b91c1c; }
+    .quiz-opt.reveal { border-color: #16a34a; background: #f0fdf4; color: #15803d; }
+    .quiz-opt.disabled { pointer-events: none; opacity: 0.75; }
+    .quiz-opt-label {
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      background: #e5e7eb;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 600;
+      flex-shrink: 0;
+      transition: all 0.15s;
+    }
+    .quiz-opt.selected .quiz-opt-label { background: var(--primary); color: #fff; }
+    .quiz-opt.correct .quiz-opt-label { background: #16a34a; color: #fff; }
+    .quiz-opt.wrong .quiz-opt-label { background: #dc2626; color: #fff; }
+    .quiz-opt.reveal .quiz-opt-label { background: #16a34a; color: #fff; }
+    .quiz-opt-text { flex: 1; }
+
+    .quiz-feedback {
+      margin-top: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 0;
+    }
+    .quiz-feedback.correct { color: #16a34a; }
+    .quiz-feedback.wrong { color: #dc2626; }
+
+    .btn-explain {
+      margin-top: 8px;
+      padding: 6px 14px;
+      border: 1px solid var(--primary);
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      color: var(--primary);
+      background: #fff;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.15s;
+    }
+    .btn-explain:hover { background: #eef2ff; }
+    .btn-explain:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .explain-text {
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: #fffbeb;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-word;
+      border: 1px solid #fde68a;
+    }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+      .workspace { flex-direction: column; }
+      .panel-chat { width: 100%; height: 50%; }
+      .sidebar { position: absolute; z-index: 20; height: 100vh; box-shadow: 4px 0 20px rgba(0,0,0,0.08); }
+      .sidebar.collapsed { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ====== Sidebar ====== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h2><i data-lucide="history" style="width:18px;height:18px"></i> 学习历史</h2>
+      <button class="btn-icon" onclick="toggleSidebar()" title="收起侧边栏">
+        <i data-lucide="panel-left-close" style="width:18px;height:18px"></i>
+      </button>
+    </div>
+    <div class="sidebar-content" id="historyList">
+      <div class="history-empty">暂无学习记录</div>
+    </div>
+  </aside>
+
+  <!-- ====== Main area ====== -->
+  <div class="main">
+    <div class="topbar">
+      <button class="btn-icon" onclick="toggleSidebar()" title="展开侧边栏">
+        <i data-lucide="panel-left-open" style="width:18px;height:18px"></i>
+      </button>
+      <span class="topbar-title">AI 学习助手</span>
+    </div>
+
+    <div class="workspace">
+      <!-- Left: Notes panel -->
+      <div class="panel-notes">
+        <div class="panel-notes-header">
+          <i data-lucide="file-text" class="panel-header-icon"></i> 笔记区
+        </div>
+        <div class="panel-notes-body">
+          <textarea id="input" placeholder="在此粘贴或输入学习内容…"></textarea>
+          <div class="result-box" id="resultBox" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- Right: Chat panel -->
+      <div class="panel-chat">
+        <div class="panel-chat-header">
+          <i data-lucide="message-circle" class="panel-header-icon"></i> AI 对话
+        </div>
+        <div class="chat-messages" id="chatMessages">
+          <div class="chat-system">输入内容后，选择下方操作开始</div>
+        </div>
+        <div class="chat-footer">
+          <div class="chat-input-wrapper">
+            <textarea id="chatInput" placeholder="输入问题，回车发送…" rows="1"
+              onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askQuestion();}"
+              oninput="autoResize(this)"></textarea>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btnSummarize" onclick="summarize()">
+              <i data-lucide="sparkles"></i> 生成总结
+            </button>
+            <button class="btn btn-outline" id="btnQuestions" onclick="questions()">
+              <i data-lucide="list-checks"></i> 生成题目
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lucide icons -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+  <script>
+    // Initialize Lucide icons on load
+    lucide.createIcons();
+
+    const API = "http://127.0.0.1:3000";
+    const sidebar = document.getElementById("sidebar");
+    const input = document.getElementById("input");
+    const resultBox = document.getElementById("resultBox");
+    const chatMessages = document.getElementById("chatMessages");
+    const chatInput = document.getElementById("chatInput");
+    const btnSummarize = document.getElementById("btnSummarize");
+    const btnQuestions = document.getElementById("btnQuestions");
+    const historyList = document.getElementById("historyList");
+
+    let history = [];
+    let sidebarVisible = true;
+
+    // Update sidebar toggle icon
+    function updateSidebarIcons() {
+      const closeIcon = document.querySelector(".sidebar-header .btn-icon i");
+      const openIcon = document.querySelector(".topbar .btn-icon i");
+      if (closeIcon) closeIcon.setAttribute("data-lucide", sidebarVisible ? "panel-left-close" : "panel-left-open");
+      if (openIcon) openIcon.setAttribute("data-lucide", sidebarVisible ? "panel-left-open" : "panel-left-close");
+      lucide.createIcons();
+    }
+
+    function toggleSidebar() {
+      sidebarVisible = !sidebarVisible;
+      sidebar.classList.toggle("collapsed", !sidebarVisible);
+      updateSidebarIcons();
+    }
+
+    function autoResize(el) {
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 120) + "px";
+    }
+
+    function setLoading() {
+      btnSummarize.disabled = true;
+      btnQuestions.disabled = true;
+    }
+
+    function clearLoading() {
+      btnSummarize.disabled = false;
+      btnQuestions.disabled = false;
+    }
+
+    function addChatSystem(text) {
+      const div = document.createElement("div");
+      div.className = "chat-system";
+      div.textContent = text;
+      chatMessages.appendChild(div);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      return div;
+    }
+
+    function addChatBubble(type, text) {
+      const row = document.createElement("div");
+      row.className = "chat-row " + type;
+
+      const avatar = document.createElement("div");
+      avatar.className = "chat-avatar " + type;
+      avatar.textContent = type === "ai" ? "AI" : "U";
+
+      const bubble = document.createElement("div");
+      bubble.className = "chat-bubble";
+      bubble.textContent = text;
+
+      row.appendChild(avatar);
+      row.appendChild(bubble);
+      chatMessages.appendChild(row);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+      return row;
+    }
+
+    function showResult(text) {
+      resultBox.style.display = "block";
+      resultBox.textContent = text;
+    }
+
+    function saveHistory(type, inputText, resultText) {
+      const item = {
+        type,
+        input: inputText.slice(0, 80),
+        result: resultText,
+        time: new Date().toLocaleString("zh-CN")
+      };
+      history.unshift(item);
+      if (history.length > 50) history.pop();
+      renderHistory();
+    }
+
+    function renderHistory() {
+      if (history.length === 0) {
+        historyList.innerHTML = '<div class="history-empty">暂无学习记录</div>';
+        return;
+      }
+      historyList.innerHTML = history.map((h, i) =>
+        `<div class="history-item" onclick="loadHistory(${i})" title="${h.time}">
+          <div style="font-size:11px;color:var(--text-secondary)">${h.type} · ${h.time}</div>
+          <div>${h.input}</div>
+        </div>`
+      ).join("");
+    }
+
+    function loadHistory(index) {
+      const h = history[index];
+      showResult(h.result);
+      input.value = h.input;
+    }
+
+    async function summarize() {
+      const text = input.value.trim();
+      if (!text) { addChatSystem("请先在左侧笔记区输入学习内容"); return; }
+
+      setLoading();
+      const loadingRow = addChatBubble("loading", "正在生成总结…");
+
+      try {
+        const res = await fetch(API + "/summarize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text })
+        });
+        if (!res.ok) throw new Error("服务器错误: " + res.status);
+        const data = await res.json();
+
+        loadingRow.remove();
+        addChatBubble("ai", data.result);
+        showResult(data.result);
+        saveHistory("总结", text, data.result);
+      } catch (err) {
+        loadingRow.remove();
+        addChatSystem("请求失败：" + err.message + "\n请确认后端已启动（python app.py）");
+      } finally {
+        clearLoading();
+      }
+    }
+
+    function renderQuizCards(questions, material) {
+      const container = document.createElement("div");
+
+      questions.forEach((q, qi) => {
+        const card = document.createElement("div");
+        card.className = "quiz-card";
+
+        // Question title
+        const qTitle = document.createElement("div");
+        qTitle.className = "quiz-q";
+        qTitle.textContent = `第${qi + 1}题：${q.question}`;
+        card.appendChild(qTitle);
+
+        // Options
+        const optsDiv = document.createElement("div");
+        optsDiv.className = "quiz-options";
+        const labels = ["A", "B", "C", "D"];
+
+        q.options.forEach((opt, oi) => {
+          const optDiv = document.createElement("div");
+          optDiv.className = "quiz-opt";
+          optDiv.innerHTML = `<span class="quiz-opt-label">${labels[oi]}</span><span class="quiz-opt-text">${opt}</span>`;
+
+          optDiv.addEventListener("click", () => {
+            if (optDiv.classList.contains("disabled")) return;
+            // Disable all options in this question
+            optsDiv.querySelectorAll(".quiz-opt").forEach(el => el.classList.add("disabled"));
+
+            const isCorrect = labels[oi] === q.answer;
+            optDiv.classList.add(isCorrect ? "correct" : "wrong");
+
+            // Reveal correct answer if wrong
+            if (!isCorrect) {
+              const correctIdx = labels.indexOf(q.answer);
+              optsDiv.children[correctIdx].classList.add("reveal");
+            }
+
+            // Feedback text
+            const fb = document.createElement("div");
+            fb.className = "quiz-feedback " + (isCorrect ? "correct" : "wrong");
+            fb.textContent = isCorrect ? "✓ 回答正确！" : `✗ 回答错误，正确答案是 ${q.answer}`;
+            optsDiv.parentNode.insertBefore(fb, optsDiv.nextSibling);
+
+            // Show explain button
+            explainBtn.style.display = "inline-flex";
+          });
+
+          optsDiv.appendChild(optDiv);
+        });
+        card.appendChild(optsDiv);
+
+        // Explain button (hidden until answered)
+        const explainBtn = document.createElement("button");
+        explainBtn.className = "btn-explain";
+        explainBtn.style.display = "none";
+        explainBtn.textContent = "🔍 查看解析";
+        explainBtn.addEventListener("click", async () => {
+          explainBtn.disabled = true;
+          explainBtn.textContent = "正在生成解析…";
+
+          try {
+            const res = await fetch(API + "/explain", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                material,
+                question: q.question,
+                options: q.options,
+                answer: q.answer,
+                user_choice: ""
+              })
+            });
+            if (!res.ok) throw new Error("服务器错误: " + res.status);
+            const data = await res.json();
+
+            // Remove old explanation if exists
+            const oldExp = card.querySelector(".explain-text");
+            if (oldExp) oldExp.remove();
+
+            const expDiv = document.createElement("div");
+            expDiv.className = "explain-text";
+            expDiv.textContent = data.result;
+            card.appendChild(expDiv);
+          } catch (err) {
+            addChatSystem("解析请求失败：" + err.message);
+          } finally {
+            explainBtn.disabled = false;
+            explainBtn.textContent = "🔍 查看解析";
+          }
+        });
+        card.appendChild(explainBtn);
+
+        container.appendChild(card);
+      });
+
+      return container;
+    }
+
+    async function questions() {
+      const text = input.value.trim();
+      if (!text) { addChatSystem("请先在左侧笔记区输入学习内容"); return; }
+
+      setLoading();
+      const loadingRow = addChatBubble("loading", "正在生成题目，请稍候…");
+
+      try {
+        const res = await fetch(API + "/questions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text })
+        });
+        if (!res.ok) throw new Error("服务器错误: " + res.status);
+        const data = await res.json();
+
+        loadingRow.remove();
+
+        // Render quiz cards in AI bubble
+        const row = document.createElement("div");
+        row.className = "chat-row ai";
+        const avatar = document.createElement("div");
+        avatar.className = "chat-avatar ai";
+        avatar.textContent = "AI";
+        const bubble = document.createElement("div");
+        bubble.className = "chat-bubble";
+        bubble.style.maxWidth = "92%";
+        bubble.style.padding = "8px";
+        bubble.style.background = "transparent";
+        bubble.appendChild(renderQuizCards(data.questions, text));
+
+        row.appendChild(avatar);
+        row.appendChild(bubble);
+        chatMessages.appendChild(row);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        // Show plain text in result box
+        const plain = data.questions.map((q, i) =>
+          `${i + 1}. ${q.question}\n${q.options.join("\n")}\n答案：${q.answer}`
+        ).join("\n\n");
+        showResult(plain);
+        saveHistory("题目", text, plain);
+      } catch (err) {
+        loadingRow.remove();
+        addChatSystem("请求失败：" + err.message + "\n请确认后端已启动（python app.py）");
+      } finally {
+        clearLoading();
+      }
+    }
+
+    async function askQuestion() {
+      const question = chatInput.value.trim();
+      const text = input.value.trim();
+      if (!question) return;
+      if (!text) { addChatSystem("请先在左侧笔记区输入学习内容作为上下文"); return; }
+
+      chatInput.value = "";
+      autoResize(chatInput);
+      addChatBubble("user", question);
+
+      setLoading();
+      const loadingRow = addChatBubble("loading", "思考中…");
+
+      try {
+        const res = await fetch(API + "/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, question })
+        });
+        if (!res.ok) throw new Error("服务器错误: " + res.status);
+        const data = await res.json();
+
+        loadingRow.remove();
+        addChatBubble("ai", data.result);
+      } catch (err) {
+        loadingRow.remove();
+        addChatSystem("请求失败：" + err.message + "\n请确认后端已启动（python app.py）");
+      } finally {
+        clearLoading();
+      }
+    }
+  </script>
+</body>
+</html>
